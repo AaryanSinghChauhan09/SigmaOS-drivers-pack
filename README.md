@@ -1,6 +1,6 @@
 # SigmaOS-mint-drivers-pack
 
-Driver pack for SigmaOS inspired by Linux Mint
+Driver pack for SigmaOS SigmaOS-native component
 
 - **Category:** Drivers & Hardware
 - **Engine:** driver_pack
