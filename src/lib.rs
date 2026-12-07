@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-mint-drivers-pack: mint drivers pack component model.
+//! SigmaOS-drivers-pack: drivers-pack component model.
 //!
 //! Real implementation: drivers, events, validation, deterministic storage.
 //! Replaces the placeholder stub.
@@ -24,7 +24,7 @@ pub struct Event {
 }
 
 #[derive(Debug)]
-pub enum MintDriversPackError {
+pub enum DriversPackError {
     EmptyDriverName,
     DuplicateDriver(String),
     EmptyEventSubject,
@@ -32,7 +32,7 @@ pub enum MintDriversPackError {
     CorruptLine(usize),
 }
 
-impl fmt::Display for MintDriversPackError {
+impl fmt::Display for DriversPackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyDriverName => write!(f, "driver name must not be empty"),
@@ -44,15 +44,15 @@ impl fmt::Display for MintDriversPackError {
     }
 }
 
-impl std::error::Error for MintDriversPackError {}
+impl std::error::Error for DriversPackError {}
 
-pub struct MintDriversPack {
+pub struct DriversPackStore {
     pub name: String,
     drivers: BTreeMap<String, Driver>,
     events: BTreeMap<String, Event>,
 }
 
-impl MintDriversPack {
+impl DriversPackStore {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -61,13 +61,13 @@ impl MintDriversPack {
         }
     }
 
-    pub fn add_driver(&mut self, item: Driver) -> Result<(), MintDriversPackError> {
+    pub fn add_driver(&mut self, item: Driver) -> Result<(), DriversPackError> {
         if item.name.trim().is_empty() {
-            return Err(MintDriversPackError::EmptyDriverName);
+            return Err(DriversPackError::EmptyDriverName);
         }
         let id = item.id.clone();
         if self.drivers.contains_key(&id) {
-            return Err(MintDriversPackError::DuplicateDriver(id.clone()));
+            return Err(DriversPackError::DuplicateDriver(id.clone()));
         }
         self.drivers.insert(id, item);
         Ok(())
@@ -81,9 +81,9 @@ impl MintDriversPack {
         self.drivers.get(id)
     }
 
-    pub fn add_event(&mut self, event: Event) -> Result<(), MintDriversPackError> {
+    pub fn add_event(&mut self, event: Event) -> Result<(), DriversPackError> {
         if event.subject.trim().is_empty() {
-            return Err(MintDriversPackError::EmptyEventSubject);
+            return Err(DriversPackError::EmptyEventSubject);
         }
         self.events.insert(event.id.clone(), event);
         Ok(())
@@ -137,15 +137,15 @@ impl MintDriversPack {
 
     /// Load items and events previously written by `save_to`.
     /// Missing files yield an empty store; malformed lines are rejected.
-    pub fn load_from(path: &std::path::Path) -> Result<Self, MintDriversPackError> {
+    pub fn load_from(path: &std::path::Path) -> Result<Self, DriversPackError> {
         let mut store = Self::new("default");
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(store),
-            Err(e) => return Err(MintDriversPackError::Io(e)),
+            Err(e) => return Err(DriversPackError::Io(e)),
         };
         for (lineno, line) in text.lines().enumerate() {
-            let bad = || MintDriversPackError::CorruptLine(lineno + 1);
+            let bad = || DriversPackError::CorruptLine(lineno + 1);
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
                 ["M", id, name, kind, detail] => {
@@ -191,15 +191,15 @@ mod tests {
 
     #[test]
     fn test_create() {
-        let m = MintDriversPack::new("MintDriversPack");
-        assert_eq!(m.name, "MintDriversPack");
+        let m = DriversPackStore::new("DriversPackStore");
+        assert_eq!(m.name, "DriversPackStore");
         assert_eq!(m.driver_count(), 0);
         assert_eq!(m.event_count(), 0);
     }
 
     #[test]
     fn test_add_driver() {
-        let mut m = MintDriversPack::new("MintDriversPack");
+        let mut m = DriversPackStore::new("DriversPackStore");
         m.add_driver(sample_driver("a1", "Alpha")).unwrap();
         assert_eq!(m.driver_count(), 1);
         assert!(m.get_driver("a1").is_some());
@@ -207,20 +207,20 @@ mod tests {
 
     #[test]
     fn test_empty_name_rejected() {
-        let mut m = MintDriversPack::new("MintDriversPack");
+        let mut m = DriversPackStore::new("DriversPackStore");
         assert!(m.add_driver(sample_driver("x", "   ")).is_err());
     }
 
     #[test]
     fn test_duplicate_rejected() {
-        let mut m = MintDriversPack::new("MintDriversPack");
+        let mut m = DriversPackStore::new("DriversPackStore");
         m.add_driver(sample_driver("x", "One")).unwrap();
         assert!(m.add_driver(sample_driver("x", "Two")).is_err());
     }
 
     #[test]
     fn test_event_validation() {
-        let mut m = MintDriversPack::new("MintDriversPack");
+        let mut m = DriversPackStore::new("DriversPackStore");
         let bad = Event {
             id: "e1".into(),
             subject: "".into(),
