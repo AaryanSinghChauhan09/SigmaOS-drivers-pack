@@ -1,164 +1,64 @@
-//! SigmaOS-drivers-pack — CLI over the persistent driver store.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! sigmaos-fw — firmware pack CLI.
 //!
-//! Commands:
-//!   driver add <id> <name> [kind] [detail]
-//!   driver list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
-//!
-//! Store location: `--store PATH`, `$SIGMAOS_DRIVERS_PACK_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/drivers-pack.db`.
+//! Usage:
+//!   sigmaos-fw scan [dir] [max]     # firmware inventory
+//!   sigmaos-fw vendors [dir]        # vendor summary
+//!   sigmaos-fw missing [dir]        # drivers lacking firmware
+//!   sigmaos-fw total [dir]
 
-use std::path::PathBuf;
+use drivers_pack as lib;
+use std::path::Path;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use drivers_pack::{Driver, DriversPackStore, Event};
-
-fn fail(msg: impl std::fmt::Display) -> ExitCode {
-    eprintln!("sigmaos-drivers-pack: {msg}");
-    ExitCode::FAILURE
-}
-
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-drivers-pack [--store PATH] <command>\n\
-         \n\
-         commands:\n\
-         \x20 driver add <id> <name> [kind] [detail]\n\
-         \x20 driver list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
-    );
-    std::process::exit(2);
-}
-
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_DRIVERS_PACK_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/drivers-pack.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/drivers-pack.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("drivers-pack.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+fn root(args: &[String]) -> &Path {
+    args.get(2)
+        .map(Path::new)
+        .unwrap_or_else(|| Path::new("/lib/firmware"))
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
-        usage();
-    }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match DriversPackStore::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
+    let args: Vec<String> = std::env::args().collect();
+    let cmd = args.get(1).map(String::as_str).unwrap_or("scan");
+    let max: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(5000);
+    let files = lib::scan(root(&args), max);
     match cmd {
-        "driver" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_driver(Driver {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
-                }
+        "scan" => {
+            for f in files.iter().take(50) {
+                println!("{:<40} {:>10} {}", f.vendor, f.size, f.name);
             }
-            Some("list") => {
-                for it in store.drivers() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
+            if files.len() > 50 {
+                println!("# ... {} more", files.len() - 50);
             }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
-                }
-            }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
-            }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("drivers: {}", store.driver_count());
-            println!("events: {}", store.event_count());
+            println!(
+                "# {} file(s), {} bytes",
+                files.len(),
+                lib::total_size(&files)
+            );
+            ExitCode::SUCCESS
         }
-        _ => usage(),
-    }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
+        "vendors" => {
+            let m = lib::vendor_summary(&files);
+            for (v, (n, sz)) in m {
+                println!("{v:<20} {n:>5} file(s) {sz:>12} bytes");
+            }
+            ExitCode::SUCCESS
+        }
+        "missing" => {
+            let m = lib::missing_drivers(&files);
+            for d in &m {
+                println!("{d}");
+            }
+            println!("# {} driver(s) without firmware", m.len());
+            ExitCode::SUCCESS
+        }
+        "total" => {
+            println!("{} file(s), {} bytes", files.len(), lib::total_size(&files));
+            ExitCode::SUCCESS
+        }
+        _ => {
+            eprintln!("usage: sigmaos-fw <scan|vendors|missing|total> [dir] [max]");
+            ExitCode::from(2)
         }
     }
-    ExitCode::SUCCESS
 }
