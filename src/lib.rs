@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-drivers-pack — linux-firmware & driver package inventory.
 //!
 //! Scans /lib/firmware for firmware blobs (by vendor prefix),
