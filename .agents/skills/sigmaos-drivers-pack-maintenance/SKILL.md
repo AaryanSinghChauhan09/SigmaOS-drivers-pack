@@ -1,6 +1,6 @@
 ---
 name: sigmaos-drivers-pack-maintenance
-description: Maintain SigmaOS-drivers-pack (system): Driver pack for SigmaOS
+description: "Maintain SigmaOS-drivers-pack (system): Driver pack for SigmaOS"
 ---
 
 # SigmaOS-drivers-pack Maintenance & Parity Skill
