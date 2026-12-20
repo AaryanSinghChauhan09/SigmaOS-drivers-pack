@@ -1,6 +1,6 @@
 # SigmaOS-drivers-pack
 
-Driver pack for SigmaOS SigmaOS-native component
+Driver pack for SigmaOS.
 
 ## Overview
 
