@@ -6,7 +6,7 @@ Driver pack for SigmaOS
 
 SigmaOS-drivers-pack is a SigmaOS component. **Language:** rust · **Tier:** 2 · **Stability:** beta
 
-**Provides:** `component`
+**Provides:** `sigmaos-drivers-pack`
 
 **Depends on:** `SigmaOS-system`
 
