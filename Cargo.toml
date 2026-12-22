@@ -3,7 +3,7 @@ name = "SigmaOS-drivers-pack"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS drivers-pack component"
+description = "Driver pack for SigmaOS"
 
 [lib]
 name = "drivers_pack"
